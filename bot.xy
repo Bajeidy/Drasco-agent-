@@ -1,0 +1,90 @@
+const TelegramBot = require('node-telegram-bot-api');
+const express = require('express');
+const fs = require('fs');
+const createCsvWriter = require('csv-writer').createObjectCsvWriter;
+
+// 🔴  6355049375:AAGWDOXK7TPlvOLRgiXu45zgYwIdIX_n4ko
+const TOKEN = "6355049375:AAGWDOXK7TPlvOLRgiXu45zgYwIdIX_n4ko"
+
+const bot = new TelegramBot(TOKEN, { polling: true });
+const app = express();
+
+// CSV writer
+const csvWriter = createCsvWriter({
+  path: 'leads.csv',
+  header: [
+    { id: 'date', title: 'DATE' },
+    { id: 'nom', title: 'NOM' },
+    { id: 'telephone', title: 'TELEPHONE' },
+    { id: 'service', title: 'SERVICE' },
+    { id: 'budget', title: 'BUDGET' },
+    { id: 'delai', title: 'DELAI' }
+  ]
+});
+
+let users = {};
+
+// Message de démarrage
+bot.onText(/\/start/, (msg) => {
+  const id = msg.chat.id;
+  users[id] = { step: 1 };
+  bot.sendMessage(id, "Bonjour 👋 Je suis BusinessAgent.\nQuel est votre nom complet ?");
+});
+
+// Gestion des réponses
+bot.on('message', async (msg) => {
+  const id = msg.chat.id;
+  if (!users[id]) return;
+
+  const text = msg.text;
+  const user = users[id];
+
+  if (user.step === 1) {
+    user.nom = text;
+    user.step = 2;
+    return bot.sendMessage(id, "Merci. Quel est votre numéro de téléphone ?");
+  }
+
+  if (user.step === 2) {
+    user.telephone = text;
+    user.step = 3;
+    return bot.sendMessage(id, "Quel service vous intéresse ? (Formation, Vente, HSE, etc.)");
+  }
+
+  if (user.step === 3) {
+    user.service = text;
+    user.step = 4;
+    return bot.sendMessage(id, "Budget approximatif ? (ou tapez Non précisé)");
+  }
+
+  if (user.step === 4) {
+    user.budget = text;
+    user.step = 5;
+    return bot.sendMessage(id, "Dans quel délai souhaitez-vous commencer ?");
+  }
+
+  if (user.step === 5) {
+    user.delai = text;
+    user.date = new Date().toLocaleString();
+
+    await csvWriter.writeRecords([user]);
+
+    bot.sendMessage(id, 
+`✅ Merci ${user.nom}
+📞 Téléphone: ${user.telephone}
+🛠 Service: ${user.service}
+💰 Budget: ${user.budget}
+⏳ Délai: ${user.delai}
+
+Votre demande a été transmise à un conseiller humain.`);
+
+    delete users[id];
+  }
+});
+
+// Petit serveur (optionnel)
+app.get('/', (req, res) => {
+  res.send("BusinessAgent est actif ✅");
+});
+
+app.listen(3000, () => console.log("Serveur lancé sur le port 3000"));
